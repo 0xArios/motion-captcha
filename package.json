@@ -1,0 +1,14 @@
+{
+  "description": "Random-dot kinematogram CAPTCHA prototype: a character hidden in motion, with honest measured agent tests. Research code, not production security.",
+  "exports": {
+    ".": "./src/motion-captcha.js"
+  },
+  "license": "MIT",
+  "main": "src/motion-captcha.js",
+  "name": "motion-captcha",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

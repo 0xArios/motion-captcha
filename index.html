@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion CAPTCHA — demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 560px; padding: 0 1rem; line-height: 1.5; }
+  canvas { width: 100%; max-width: 480px; height: auto; background: #111; border-radius: 8px; display: block; touch-action: none; }
+  .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 12px 0; }
+  button, select, input { min-height: 44px; font-size: 1rem; }
+  @media (max-width: 480px) { .controls { flex-direction: column; align-items: stretch; } button { width: 100%; } }
+</style>
+</head>
+<body>
+<h1>Motion CAPTCHA</h1>
+<p>A letter or digit hidden in moving dots — visible only through motion.
+A screenshot shows only noise. Research prototype, not production security.
+Live version: <a href="https://calmer-internet.vercel.app/tools/motion-captcha/">calmer-internet.vercel.app/tools/motion-captcha</a></p>
+
+<div class="controls">
+  <label>Difficulty
+    <select id="difficulty">
+      <option value="easy">Easy</option>
+      <option value="medium" selected>Medium</option>
+      <option value="hard">Hard</option>
+    </select>
+  </label>
+  <button id="pause" aria-pressed="false">Pause</button>
+</div>
+
+<canvas id="captcha" width="480" height="320" role="img"
+        aria-label="Moving dots hiding one character"></canvas>
+
+<div class="controls">
+  <label>What character do you see?
+    <input id="answer" type="text" maxlength="1" autocomplete="off"
+           autocapitalize="characters" style="text-transform:uppercase">
+  </label>
+  <button id="verify">Verify</button>
+  <button id="new">New challenge</button>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div class="controls">
+  <button id="fallback">I can't use motion — use alternative challenge</button>
+</div>
+<div id="alt" hidden>
+  <p id="alt-question"></p>
+  <div class="controls">
+    <label>Alternative answer <input id="alt-answer" type="text" inputmode="numeric" autocomplete="off"></label>
+    <button id="alt-verify">Verify alternative</button>
+  </div>
+  <p id="alt-status" role="status" aria-live="polite"></p>
+</div>
+
+<p>Generated and checked entirely in your browser. No server, no tracking, no cookies.
+Motion perception varies — any production use must offer a real accessible alternative;
+the arithmetic challenge above is a demo placeholder and never reveals the motion character.</p>
+
+<script type="module">
+import { createMotionCaptcha, createArithmeticChallenge } from './src/motion-captcha.js';
+
+const $ = (s) => document.querySelector(s);
+const captcha = createMotionCaptcha($('#captcha'), { difficulty: 'medium' });
+let alt = null;
+
+$('#difficulty').onchange = (e) => captcha.setDifficulty(e.target.value);
+$('#pause').onclick = () => {
+  if (captcha.isPaused()) { captcha.resume(); $('#pause').textContent = 'Pause'; $('#pause').setAttribute('aria-pressed', 'false'); }
+  else { captcha.pause(); $('#pause').textContent = 'Resume'; $('#pause').setAttribute('aria-pressed', 'true'); }
+};
+$('#verify').onclick = () => {
+  const guess = $('#answer').value.trim();
+  if (!guess) { $('#status').textContent = 'Type the character you see first.'; return; }
+  if (captcha.verify(guess)) {
+    $('#status').textContent = 'Correct — human motion perception wins this round. New challenge loaded.';
+    setTimeout(() => { captcha.newChallenge(); $('#answer').value = ''; }, 1200);
+  } else {
+    $('#status').textContent = 'Not that one. Keep watching the motion, or load a new challenge.';
+  }
+};
+$('#answer').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#verify').click(); });
+$('#new').onclick = () => { captcha.newChallenge(); $('#answer').value = ''; $('#status').textContent = ''; };
+$('#fallback').onclick = () => {
+  alt = createArithmeticChallenge();
+  $('#alt-question').textContent = `Alternative demo challenge (separate from the motion character): ${alt.question}`;
+  $('#alt').hidden = false;
+  $('#alt-answer').focus();
+};
+$('#alt-verify').onclick = () => {
+  $('#alt-status').textContent = alt && alt.verify($('#alt-answer').value)
+    ? 'Correct — alternative demo challenge passed. (A production system would verify this server-side.)'
+    : 'Not that one. Try again, or press the alternative button for a new question.';
+};
+</script>
+</body>
+</html>
