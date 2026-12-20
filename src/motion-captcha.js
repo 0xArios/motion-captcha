@@ -9,6 +9,14 @@
 // averaging a velocity field smears the glyph instead of revealing it.
 // Short dot lifetimes (4–12 frames) make naive trajectory / optical-flow
 // isolation noisier.
+// Per-dot direction jitter: each coherent dot keeps its own uniform
+// ±110° offset from the global direction for its lifetime, so there is no
+// single exact velocity spike for optical-flow selection to isolate. The
+// pooled mean direction is preserved (effective coherence = coherence ×
+// 0.49 for this spread), which is what human motion grouping integrates.
+// Honest limit (Round 1, 2026-12-20): a distribution-aware weighted
+// (log-likelihood) attacker still recovers the glyph in simulation; this
+// only measurably degrades cone/wide optical-flow template solvers.
 //
 // Client-side only. This is a research prototype, NOT production security:
 // the answer necessarily lives in client memory. See README for measured
@@ -28,6 +36,11 @@ export const PALETTE = ['#f5f5f5', '#d9d9d9', '#bfbfbf', '#e8e8e8', '#cccccc'];
 
 export const DRIFT_AMP = 24;
 export const ROTATE_EVERY = 30;
+// Uniform per-dot direction jitter half-width (degrees). Mean resultant
+// length for ±110° is sin(110°rad)/(110°rad) ≈ 0.49, so effective
+// coherence stays ≈0.49 easy / 0.42 medium / 0.32 hard (readability floor).
+export const JITTER_DEG = 110;
+const JITTER_RAD = (JITTER_DEG * Math.PI) / 180;
 
 /**
  * Create a motion CAPTCHA on a canvas.
@@ -65,6 +78,7 @@ export function createMotionCaptcha(canvas, opts = {}) {
   let frameCount = 0;
   let driftPhaseX = 0, driftPhaseY = 0;
   let dirVx = 0, dirVy = 0;
+  let dirAngle = 0;
 
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -117,14 +131,18 @@ export function createMotionCaptcha(canvas, opts = {}) {
   function spawn(level) {
     const a = Math.random() * Math.PI * 2;
     const coherent = Math.random() < level.coherence;
+    // Per-dot direction jitter (uniform ±JITTER_DEG), kept for the dot's
+    // lifetime and re-applied when the global direction rotates.
+    const jitter = (Math.random() * 2 - 1) * JITTER_RAD;
     // Uniform spawn over the whole canvas — never biased toward the glyph.
     // Density inside the glyph equals density outside by construction.
     return {
       x: Math.random() * W,
       y: Math.random() * H,
       coherent,
-      cvx: coherent ? dirVx : Math.cos(a) * level.speed,
-      cvy: coherent ? dirVy : Math.sin(a) * level.speed,
+      jitter,
+      cvx: coherent ? Math.cos(dirAngle + jitter) * level.speed : Math.cos(a) * level.speed,
+      cvy: coherent ? Math.sin(dirAngle + jitter) * level.speed : Math.sin(a) * level.speed,
       bvx: Math.cos(a) * level.speed,
       bvy: Math.sin(a) * level.speed,
       // Short lifetime: re-randomised every few frames.
@@ -152,9 +170,13 @@ export function createMotionCaptcha(canvas, opts = {}) {
     driftPhaseY += 0.0073;
     if (frameCount % ROTATE_EVERY === 0) {
       const dir = Math.random() * Math.PI * 2;
+      dirAngle = dir;
       dirVx = Math.cos(dir) * level.speed;
       dirVy = Math.sin(dir) * level.speed;
-      for (const d of dots) if (d.coherent) { d.cvx = dirVx; d.cvy = dirVy; }
+      for (const d of dots) if (d.coherent) {
+        d.cvx = Math.cos(dirAngle + d.jitter) * level.speed;
+        d.cvy = Math.sin(dirAngle + d.jitter) * level.speed;
+      }
     }
     const sx = canvas.width / W, sy = canvas.height / H;
     ctx.fillStyle = background;
@@ -196,6 +218,7 @@ export function createMotionCaptcha(canvas, opts = {}) {
     answer = chars[Math.floor(Math.random() * chars.length)];
     mask = buildMask(answer);
     const dir = Math.random() * Math.PI * 2;
+    dirAngle = dir;
     dirVx = Math.cos(dir) * level.speed;
     dirVy = Math.sin(dir) * level.speed;
     frameCount = 0;

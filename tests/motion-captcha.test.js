@@ -47,6 +47,13 @@ test('drift+rotate anti-stacking present', () => {
   assert.ok(/frameCount % ROTATE_EVERY/.test(src));
 });
 
+test('per-dot direction jitter ±110° applied to coherent dots', () => {
+  assert.ok(src.includes('JITTER_DEG = 110'));
+  assert.ok(src.includes('const jitter = (Math.random() * 2 - 1) * JITTER_RAD'));
+  assert.ok(src.includes('Math.cos(dirAngle + jitter)'));
+  assert.ok(src.includes('d.jitter'));
+});
+
 test('public API exported', () => {
   assert.ok(src.includes('export function createMotionCaptcha'));
   assert.ok(src.includes('export function createArithmeticChallenge'));
