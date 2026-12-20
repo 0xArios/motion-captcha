@@ -9,14 +9,19 @@
 // averaging a velocity field smears the glyph instead of revealing it.
 // Short dot lifetimes (4–12 frames) make naive trajectory / optical-flow
 // isolation noisier.
-// Per-dot direction jitter: each coherent dot keeps its own uniform
-// ±110° offset from the global direction for its lifetime, so there is no
-// single exact velocity spike for optical-flow selection to isolate. The
-// pooled mean direction is preserved (effective coherence = coherence ×
-// 0.49 for this spread), which is what human motion grouping integrates.
-// Honest limit (Round 1, 2026-12-20): a distribution-aware weighted
-// (log-likelihood) attacker still recovers the glyph in simulation; this
-// only measurably degrades cone/wide optical-flow template solvers.
+// Patch-correlated direction jitter (Round 2): the canvas is divided into
+// 48px cells; each cell owns a uniform ±110° offset drawn once per
+// challenge, and a coherent dot takes the offset of the cell it spawns in
+// (refreshed from its current cell whenever the global direction rotates
+// every 30 frames). Neighbouring signal dots therefore share one exact
+// velocity, so cone selection and global log-likelihood weighting see
+// correlated evidence instead of independent per-dot draws. The marginal
+// per-dot distribution is unchanged (uniform ±110°, mean resultant 0.49,
+// effective coherence = coherence × 0.49), which is what human motion
+// grouping integrates. Honest limits (Rounds 1–2, 2026-12-20): a
+// distribution-aware weighted attacker and longer captures still recover
+// much of the glyph in simulation, and a local motion-energy attacker is
+// measurably stronger against patches than against per-dot jitter.
 //
 // Client-side only. This is a research prototype, NOT production security:
 // the answer necessarily lives in client memory. See README for measured
@@ -36,11 +41,16 @@ export const PALETTE = ['#f5f5f5', '#d9d9d9', '#bfbfbf', '#e8e8e8', '#cccccc'];
 
 export const DRIFT_AMP = 24;
 export const ROTATE_EVERY = 30;
-// Uniform per-dot direction jitter half-width (degrees). Mean resultant
-// length for ±110° is sin(110°rad)/(110°rad) ≈ 0.49, so effective
-// coherence stays ≈0.49 easy / 0.42 medium / 0.32 hard (readability floor).
+// Direction-jitter half-width (degrees), drawn per patch (not per dot).
+// Mean resultant length for ±110° is sin(110°rad)/(110°rad) ≈ 0.49, so
+// effective coherence stays ≈0.49 easy / 0.42 medium / 0.32 hard
+// (readability floor, unchanged from Round 1).
 export const JITTER_DEG = 110;
 const JITTER_RAD = (JITTER_DEG * Math.PI) / 180;
+// Patch-correlated jitter cell size (px). Lookup is two divisions per
+// spawn/rotation assignment over a 10×7 table for a 480×320 canvas —
+// negligible per-frame cost on a phone.
+export const PATCH_PX = 48;
 
 /**
  * Create a motion CAPTCHA on a canvas.
@@ -79,6 +89,9 @@ export function createMotionCaptcha(canvas, opts = {}) {
   let driftPhaseX = 0, driftPhaseY = 0;
   let dirVx = 0, dirVy = 0;
   let dirAngle = 0;
+  const PATCH_COLS = Math.ceil(W / PATCH_PX);
+  const PATCH_ROWS = Math.ceil(H / PATCH_PX);
+  let patchOffsets = null;
 
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -128,17 +141,34 @@ export function createMotionCaptcha(canvas, opts = {}) {
     return mask[(yi * W + xi) * 4] > 128;
   }
 
+  // One offset table per challenge: cell (cx,cy) of a ceil(W/48)×ceil(H/48)
+  // grid, each entry uniform ±JITTER_RAD.
+  function drawPatchTable() {
+    patchOffsets = new Float32Array(PATCH_COLS * PATCH_ROWS);
+    for (let i = 0; i < patchOffsets.length; i++) {
+      patchOffsets[i] = (Math.random() * 2 - 1) * JITTER_RAD;
+    }
+  }
+  function patchJitterAt(x, y) {
+    const cx = Math.min(PATCH_COLS - 1, Math.max(0, (x / PATCH_PX) | 0));
+    const cy = Math.min(PATCH_ROWS - 1, Math.max(0, (y / PATCH_PX) | 0));
+    return patchOffsets[cy * PATCH_COLS + cx];
+  }
+
   function spawn(level) {
     const a = Math.random() * Math.PI * 2;
     const coherent = Math.random() < level.coherence;
-    // Per-dot direction jitter (uniform ±JITTER_DEG), kept for the dot's
-    // lifetime and re-applied when the global direction rotates.
-    const jitter = (Math.random() * 2 - 1) * JITTER_RAD;
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    // Patch-correlated jitter: take the offset of the spawn cell, keep it
+    // for the dot's lifetime, refresh it from the dot's current cell when
+    // the global direction rotates.
+    const jitter = patchJitterAt(x, y);
     // Uniform spawn over the whole canvas — never biased toward the glyph.
     // Density inside the glyph equals density outside by construction.
     return {
-      x: Math.random() * W,
-      y: Math.random() * H,
+      x,
+      y,
       coherent,
       jitter,
       cvx: coherent ? Math.cos(dirAngle + jitter) * level.speed : Math.cos(a) * level.speed,
@@ -174,6 +204,7 @@ export function createMotionCaptcha(canvas, opts = {}) {
       dirVx = Math.cos(dir) * level.speed;
       dirVy = Math.sin(dir) * level.speed;
       for (const d of dots) if (d.coherent) {
+        d.jitter = patchJitterAt(d.x, d.y);
         d.cvx = Math.cos(dirAngle + d.jitter) * level.speed;
         d.cvy = Math.sin(dirAngle + d.jitter) * level.speed;
       }
@@ -224,6 +255,7 @@ export function createMotionCaptcha(canvas, opts = {}) {
     frameCount = 0;
     driftPhaseX = Math.random() * Math.PI * 2;
     driftPhaseY = Math.random() * Math.PI * 2;
+    drawPatchTable();
     dots = Array.from({ length: level.dots }, () => spawn(level));
     if ((opts.respectReducedMotion ?? true) && reducedMotion.matches && !paused) {
       paused = true;

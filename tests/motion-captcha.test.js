@@ -47,11 +47,15 @@ test('drift+rotate anti-stacking present', () => {
   assert.ok(/frameCount % ROTATE_EVERY/.test(src));
 });
 
-test('per-dot direction jitter ±110° applied to coherent dots', () => {
+test('patch-correlated direction jitter: 48px cells, ±110° per patch', () => {
   assert.ok(src.includes('JITTER_DEG = 110'));
-  assert.ok(src.includes('const jitter = (Math.random() * 2 - 1) * JITTER_RAD'));
-  assert.ok(src.includes('Math.cos(dirAngle + jitter)'));
-  assert.ok(src.includes('d.jitter'));
+  assert.ok(src.includes('export const PATCH_PX = 48'));
+  assert.ok(src.includes('patchOffsets[i] = (Math.random() * 2 - 1) * JITTER_RAD'));
+  assert.ok(src.includes('function patchJitterAt(x, y)'));
+  assert.ok(src.includes('const jitter = patchJitterAt(x, y)'));
+  assert.ok(src.includes('d.jitter = patchJitterAt(d.x, d.y)'));
+  assert.ok(src.includes('drawPatchTable()'));
+  assert.ok(src.includes('Math.cos(dirAngle + d.jitter)'));
 });
 
 test('public API exported', () => {
