@@ -259,3 +259,129 @@ direction, 27-point drop. Both test suites pass after the change
    the glyph back to global LLR/cone solvers.
 2. Pixel-level video attack (screen-recorded frames, centroid
    extraction) instead of perfect simulated centroids.
+
+## 2026-12-20 — Round 3: temporal epochs swept, NOT shipped (negative result)
+
+### Setup
+
+- Preflight: both repos `git pull --ff-only` clean — library
+  `1129f771214b945a1a03f5222a0b64a4d7a02c64`, demo
+  `068dfd5024da4fcb35794e2f217938d26ffeb8ba`. Parameters identical in
+  both (Easy 1600/1.0/1.0, Medium 2200/1.4/0.85, Hard 3000/1.8/0.65;
+  lifetimes 4–12; drift ±24/±15.84px; patch 48px, jitter ±110°, patch
+  table per challenge; rotate every 30 frames). Tests: library 5/5,
+  calmer-internet 139/139.
+- Simulation: Round-2 code extended faithfully (`attack_round3.py`, not
+  shipped) — segmented attackers segment at the candidate's true epoch
+  length, pooled LLR and segmented motion-energy added alongside the
+  Round-2 pooled-vector energy definition. Patch size, jitter, dot
+  counts, speeds, coherences, lifetimes, drift and palette unchanged in
+  every variant; only direction-epoch length (30/20/15/10 frames) and
+  patch-table refresh (fixed per challenge vs redrawn each epoch)
+  varied. Simulation implements the JS refresh semantics exactly:
+  spawn takes its cell's offset, at each rotation dots refresh from
+  their current cell (and the table is redrawn first in epoch-refresh
+  variants).
+
+### Baseline reproduced (Round-2 shipped design, n=48/difficulty)
+
+Exact reproduction of the Round-2 after-table on every row. Medium row:
+static 1/48, stack-240 3, cone-25 15/14/21 (10/30/60 pairs), wide-75
+15/21/24, LLR (segmented) 29/36/35, pooled LLR-60 27,
+cos²-10 13, pooled motion-energy 60-pairs 39, **segmented
+motion-energy-60 47**, cone-10 selected-inside 21.3%. Easy segmented
+energy-60 43, Hard 41. Expanded strongest Medium attack (Round-3
+definition): max(LLR10 29, cone60 21, segmented LLR60 35, energy60 39)
+= **39/48**. The added segmented-energy attacker (per-epoch block
+mean-velocity magnitude, summed over epochs) is stronger still at
+47/48 Medium — rotation-invariant by construction.
+
+### Pixel-level measurement (Medium, n=48, paired glyphs/seeds)
+
+Frames rasterised from the same simulation (480×320, 2.4px dots in the
+shipped palette on `#111`), dot centroids extracted from pixels only
+(threshold >100, connected components, size 2–25px; mean 1248 centroids
+vs 2200 true dots — merged/filtered dots are lost), no ground-truth
+velocities in the pixel path. Simulation → pixel counts (of 48):
+cone-10 15 → **20**, cone-60 21 → **35**, segmented LLR-10 29 → **32**,
+segmented LLR-60 35 → **37**, segmented energy-60 47 → 46. Pixel
+extraction does **not** weaken the attack; thinning to well-separated
+centroids makes NN matching cleaner, so the simulation understates the
+cone attacks. PIL rasterisation differs from browser canvas
+anti-aliasing/subpixel `fillRect`, so treat the pixel numbers as a
+faithful-rasterisation measurement, not a browser recording.
+
+### Sweep (Medium, n=48 paired; LLR10 seg / cone60 / segLLR60 / energy60 /
+segmented-energy60 / cone10)
+
+| Variant | LLR10 | Cone60 | SegLLR60 | Energy60 | SegEnergy60 | Cone10 |
+|---|---|---|---|---|---|---|
+| 30f, table fixed (shipped) | 29 | 21 | 35 | 39 | 47 | 15 |
+| 20f fixed | 29 | 23 | 39 | 36 | 47 | 15 |
+| 20f redrawn/epoch | 29 | 39 | 46 | 39 | 45 | 15 |
+| 15f fixed | 29 | 24 | 39 | 34 | 46 | 15 |
+| 15f redrawn/epoch | 29 | 40 | 45 | 35 | 45 | 15 |
+| 10f fixed | 26 | 20 | 38 | 29 | 45 | 12 |
+| 10f redrawn/epoch | 29 | 43 | 46 | 25 | 44 | 16 |
+
+Why LLR10 cannot move for epochs 15/20: the first 10 pairs lie inside
+the first epoch, which is byte-identical to baseline (same spawn,
+table, direction; first rotation is at frame 15/20) — LLR10 and cone10
+are exactly 29/15. Epoch-10 fixed loses only the 10th pair to the new
+direction (LLR10 26). Redrawing the patch table each epoch makes
+cone-60 and segmented LLR-60 much **worse** (39–46/48). Segmented LLR-60
+rises even for fixed tables (35 → 38–39). Pooled-vector energy-60 falls
+with shorter epochs as expected from vector cancellation, but the
+segmented-magnitude energy attacker stays at 44–47/48 for every
+variant. Closest variant (10f fixed, full suite n=48/difficulty):
+cone-10 guard Easy 11→12, Medium 15→12, Hard 10→13 (all <10pts);
+LLR10 38→35 / 29→26 / 26→19; segmented LLR60 42→40 / 35→38 / 39→36;
+energy60 36→25 / 39→29 / 35→23; segmented energy60 43→41 / 47→45 /
+41→39. Alternate-seed Medium (base 777001): baseline expanded strongest
+45/48 → 10f-fixed 41/48.
+
+### Ship-criteria check — FAIL, nothing shipped
+
+- (a) Medium max(LLR10, cone60) must drop ≥15pts vs 29/48 or reach
+  ≤12/48: best variant 26/48 (6.25pts). **Fail.**
+- (b) Medium max(LLR10, cone60, segLLR60, energy60) vs baseline 39/48
+  must drop ≥15pts or reach ≤12/48, and neither segLLR60 nor energy60
+  may rise >5pts: best variant 38/48 (2.1pts), and segLLR60 rises
+  35→38 (+6.25pts). **Fail** (segmented energy 47→45 also fails any
+  such drop, and is disclosed as the strongest local attacker).
+- (c) Cone flow-10 guard ≤10pts regression: passes for 10f-fixed
+  (above), but (a)/(b) already fail.
+- (d) Readability: marginal jitter unchanged, so effective coherence
+  unchanged (Easy 0.489 / Medium 0.416 / Hard 0.318), density and drift
+  unchanged by construction — but shorter epochs may affect human
+  temporal integration and that is **untested with humans**; no
+  compensation was in scope. Not a basis to ship a failing change.
+- (e) Both test suites pass (5/5, 139/139; unchanged code).
+- (f) Production: nothing deployed; verified live page 200 serving the
+  unchanged Round-2 asset `…BL5Ls5Rj.js` (7598 bytes, `C=48`,
+  `new Float32Array(70)`, rotate constant `=30`).
+
+No code was changed in either repo; this docs-only update is the sole
+Round-3 commit. No unbreakable claim is made — local/segmented-energy
+and segmented-LLR attackers remain strong (Medium segmented energy
+47/48 simulated, 46/48 pixel-level).
+
+### Readability notes (no human study was run)
+
+Epoch length does not enter the mean-resultant maths
+(sin(1.9199)/1.9199 ≈ 0.4895; coherence × that = 0.489/0.416/0.318),
+density ratio (direction-only change, uniform spawn) or drift. The
+human risk is temporal: at epoch 10 the global direction changes every
+~167ms at 60fps, comparable to motion-integration windows, and dot
+lifetimes (4–12 frames) straddle epochs more often. Untested with
+humans or devices in this round.
+
+### Next attack planned (Round 4 candidates)
+
+Temporal-only changes are exhausted at this guardrail: any epoch ≥10
+leaves the first-epoch LLR-10 attack intact and rotation-invariant
+segmented-energy attackers unaffected. Round 4 should target the
+local/segmented-energy attacker directly (per-cell pooling at several
+block sizes) — e.g. making within-patch signal velocity less coherent
+without handing the glyph back to LLR/cone — and keep the pixel-level
+measurement (which showed simulation *understates* cone attacks).

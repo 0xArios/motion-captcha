@@ -156,6 +156,34 @@ human-subject readability study was run; the global effective-coherence
 guard (≈0.42 Medium) is unchanged because the marginal jitter
 distribution is unchanged. Full sweep and maths: [ATTACK_LOG.md](ATTACK_LOG.md).
 
+### Round 3 (2026-12-20): temporal epochs swept — not shipped
+
+Only the temporal family was varied (direction epoch 20/15/10 frames
+vs shipped 30, patch table fixed per challenge vs redrawn each epoch;
+everything else unchanged), scored paired n=48 Medium against LLR-10,
+cone-60, epoch-segmented LLR-60, motion-energy-60 and the cone-10
+guard, with the segmented attackers segmenting at the candidate's true
+epoch length. **No variant met the ship bar, so nothing was shipped**
+(code unchanged in both repos). Epochs 15/20 leave LLR-10 at exactly
+29/48 Medium (its 10 pairs lie in the unchanged first epoch); the
+closest variant (10-frame epochs, table fixed) gives LLR-10 26/48,
+cone-60 20/48, segmented LLR-60 38/48 (**up** from 35) and pooled
+energy-60 29/48 — expanded strongest attack 39/48 → 38/48, a 2-point
+drop where 15 was required. Redrawing the table each epoch is worse
+(cone-60 39–43/48). A new segmented motion-energy attacker (per-epoch
+block velocity magnitude summed over epochs, rotation-invariant) reads
+**47/48 Medium simulated and 46/48 from rasterised pixels** against the
+shipped design and is essentially unaffected by epoch length
+(44–47/48 for every variant); those numbers are disclosed here because
+it is currently the strongest known local attacker, stronger than the
+39/48 pooled-energy diagnostic from Round 2. A pixel-level attack
+(rasterised frames, centroids extracted from pixels only, Medium
+n=48) scored *higher* than simulation for cone attacks (cone-60
+21/48 simulated → 35/48 pixel-level; LLR-10 29 → 32), so simulation
+understates that route. Shorter epochs also carry an untested human
+temporal-integration risk. Full tables, pixel method and criteria
+check: [ATTACK_LOG.md](ATTACK_LOG.md).
+
 ## Honest limits
 
 - **Client-side only = not a security boundary.** Generation and checking
