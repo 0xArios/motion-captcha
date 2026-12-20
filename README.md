@@ -27,6 +27,13 @@ moving dots, visible only through motion. A single frame is uniform noise.
   ±16px vertical) and the coherent direction is re-randomised every
   30 frames, so stacking/averaging frames or averaging a velocity field
   smears the glyph away instead of revealing it.
+- **Per-dot direction jitter (Round 1, 2026-12-20):** each coherent dot
+  keeps its own uniform ±110° offset from the global direction for its
+  lifetime, so there is no single exact velocity spike for optical-flow
+  selection to isolate. Pooled mean direction is preserved (spread mean
+  resultant ≈0.49; effective coherence ≈0.49 easy / 0.42 medium / 0.32
+  hard). See ATTACK_LOG.md for measured before/after and the honest
+  limit: a distribution-aware weighted (LLR) attacker still recovers it.
 - Difficulty levels change dot count, speed and coherence
   (Easy 1600 dots / Medium 2200 / Hard 3000).
 - No server, no tracking, no cookies, no dependencies.
@@ -87,6 +94,33 @@ direction). Rotating the coherent direction alone was not enough.
 **Drift + rotate** (glyph centre drifts ±24px, direction re-randomised
 every 30 frames) erased the stacking trace even at 840 frames in
 simulation, and is what ships now.
+
+### Round 1 (2026-12-20): optical-flow baseline and per-dot jitter
+
+A faithful Python simulation of the shipped algorithm (uniform spawn,
+velocity by current mask membership, 4–12-frame lifetimes, drift +
+30-frame rotation; glyph masks rendered at the shipped 240px bold size)
+was attacked with mutual-nearest-neighbour optical flow + template
+matching over all 32 characters (drift-offset search), n=24 glyphs per
+difficulty, paired seeds before/after. The earlier known claim was
+confirmed: at 10 frame-pairs the solver got Medium 24/24 with selected
+dots 42.2% inside the glyph (random ≈11.6%).
+
+| Attack (n=24/difficulty) | Easy before → after | Medium before → after | Hard before → after |
+|---|---|---|---|
+| Flow 10 pairs, 25° cone | 24/24 → 6/24 | 24/24 → 9/24 | 24/24 → 1/24 |
+| Flow 10 pairs, wide-75° adaptive | 22/24 → 14/24 | 24/24 → 17/24 | 22/24 → 12/24 |
+| Flow 30 pairs, 25° cone | 24/24 → 16/24 | 24/24 → 23/24 | 24/24 → 12/24 |
+| Flow 60 pairs, 25° cone | 24/24 → 22/24 | 24/24 → 22/24 | 24/24 → 20/24 |
+| Static frame / 240-frame stack | 0 / 4 → 0 / 3 | 0 / 10 → 0 / 2 | 1 / 6 → 1 / 2 |
+
+Change shipped: per-dot uniform direction jitter ±110° (see above).
+Honest limits: an oracle log-likelihood-weighted attacker that knows
+the jitter distribution still recovers 23/24 easy, 24/24 medium,
+18/24 hard at 10 pairs, and 30/60-pair cone attacks barely drop —
+jitter degrades the specified cone/wide solvers, it does not defeat a
+distribution-aware or longer-capture attacker. Full record:
+[ATTACK_LOG.md](ATTACK_LOG.md).
 
 ## Honest limits
 
