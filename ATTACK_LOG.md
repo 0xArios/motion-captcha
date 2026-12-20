@@ -113,3 +113,149 @@ barely drops). No unbreakable claim is made.
 2. Pixel-level video attack (screen-recorded frames, centroid
    extraction) instead of perfect simulated centroids, to measure how
    much of the simulated attacker strength survives rendering.
+
+## 2026-12-20 — Round 2: locally-correlated jitter patches shipped
+
+### Setup
+
+- Preflight: both repos `git pull --ff-only` clean, no divergence —
+  library @ 646f1e3, demo @ 7510c3a. Shipped parameters identical in
+  both (Easy 1600/1.0/1.0, Medium 2200/1.4/0.85, Hard 3000/1.8/0.65;
+  lifetimes 4–12; drift ±24/±15.84px; rotate every 30 frames; per-dot
+  jitter ±110°). Tests at preflight: library 5/5, calmer 139/139.
+- Simulation: Round-1 Python simulation extended (cached NN pairs,
+  one pass per glyph). Validation: with the shipped Round-1 config it
+  reproduces the Round-1 n=24 final table *exactly* on every attack
+  except Hard LLR flow-10 (19/24 vs 18/24), because the LLR attacker
+  here uses the true per-difficulty coherence (Hard 0.65, clamped
+  ≤0.90) instead of Round 1's 0.85 default. All attacks below, paired
+  seeds, **n=48 glyphs per difficulty**. LLR attacker knows the public
+  jitter magnitude and coherence; for windows over 30 pairs the
+  dominant direction is estimated per 30-frame epoch segment (public
+  ROTATE_EVERY), identical to Round 1 for ≤30 pairs. Template-matching
+  solver (all 32 chars, drift-offset search) is the backend of every
+  flow/static/stack attack; a 16px-block motion-energy reader (60
+  pairs) is reported as a local-coherence diagnostic.
+
+### Baseline (Round-1 shipped design, n=48/difficulty)
+
+| Attack | Easy | Medium | Hard |
+|---|---|---|---|
+| Static frame | 0/48 | 1/48 | 1/48 |
+| Frame stacking (240) | 5/48 | 4/48 | 6/48 |
+| Cone-25 flow 10 / 30 / 60 pairs | 11 / 31 / 43 | 17 / 38 / 46 | 7 / 23 / 37 |
+| Wide-75 flow 10 / 30 / 60 pairs | 29 / 43 / 47 | 32 / 45 / 47 | 22 / 38 / 48 |
+| LLR flow 10 / 30 / 60 pairs | 47 / 48 / 48 | **48 / 48 / 48** | 42 / 48 / 48 |
+| Cos² flow-10 | 23/48 | 23/48 | 18/48 |
+| Motion-energy reader, 60 pairs (diagnostic) | 27/48 | 31/48 | 28/48 |
+| Cone-10 selected dots inside glyph | 16.0% | 15.6% | 13.5% |
+
+Strongest Medium attack = LLR flow-10, 48/48 (100%); cone flow-60 46/48.
+Ship bar: strongest Medium must drop ≥15 points (→ ≤40/48) or reach
+≤25% (≤12/48), with no cone flow-10 regression >10 points anywhere.
+
+### Change shipped (one change, both repos) and sweep
+
+Locally-correlated jitter patches replacing i.i.d. per-dot jitter:
+48px cells, each cell's offset uniform ±110° drawn once per challenge
+(10×7 table); a coherent dot takes its spawn cell's offset and refreshes
+it from its current cell at each 30-frame rotation. `PATCH_PX = 48`,
+`JITTER_DEG = 110` in library `src/motion-captcha.js` and demo
+`src/scripts/motion-captcha.js`. Lookup is two divisions at spawn and
+at rotations only — negligible on a phone.
+
+Sweep (Medium, n=48, table redrawn each epoch; LLR10 / cone60 /
+cone10 / energy60): baseline 48 / 46 / 17 / 31.
+
+| Patch | Jitter | LLR10 | Cone60 | Cone10 | Energy60 |
+|---|---|---|---|---|---|
+| 24px | 90° | 46 | 46 | 23 | 42 |
+| 24px | 110° | 43 | 41 | 16 | 44 |
+| 24px | 130° | 29 | 26 | 8 | 43 |
+| 48px | 90° | 42 | 36 | 17 | 43 |
+| 48px | 110° | 29 | 31 | 15 | 40 |
+| 48px | 130° | 21 | 28 | 11 | 44 |
+| 96px | 90° | 40 | 31 | 20 | 36 |
+| 96px | 110° | 36 | 30 | 17 | 39 |
+| 96px | 130° | 32 | 27 | 16 | 39 |
+
+Eligibility: 130° fails the readability guard (mean resultant
+sin(130°rad)/130°rad ≈ 0.338 → Medium effective coherence ≈0.29, below
+the ≈0.42 floor and Round-1 floors). 96px/110° passes Medium but
+regresses cone flow-10 badly on Easy (11→22/48) and Hard (7→21/48) —
+over the 10-point guard. Finalist refinement: with the table fixed per
+challenge (shipped), cone flow-60 falls further (Medium 31→21/48;
+Easy 43→16, Hard 37→24 vs baseline) at identical LLR flow-10 — selected
+patches persist across epochs instead of being redrawn. Chosen:
+**48px, ±110°, table per challenge**.
+
+### Accuracy after change (candidate, n=48/difficulty, paired)
+
+| Attack | Easy before → after | Medium before → after | Hard before → after |
+|---|---|---|---|
+| Static / stack-240 | 0/5 → 0/4 | 1/4 → 1/3 | 1/6 → 2/6 |
+| Cone-25 flow 10 / 30 / 60 | 11→11 / 31→22 / 43→16 | 17→15 / 38→14 / 46→21 | 7→10 / 23→18 / 37→24 |
+| Wide-75 flow 10 / 30 / 60 | 29→18 / 43→25 / 47→26 | 32→15 / 45→21 / 47→24 | 22→15 / 38→23 / 48→26 |
+| LLR flow 10 / 30 / 60 | 47→38 / 48→45 / 48→42 | 48→29 / 48→36 / 48→35 | 42→26 / 48→36 / 48→39 |
+| Cos² flow-10 | 23→10 | 23→13 | 18→13 |
+| Motion-energy reader 60 (diagnostic) | 27→36 | 31→39 | 28→35 |
+| Cone-10 selected inside glyph | 16.0% → 24.4% | 15.6% → 21.3% | 13.5% → 16.6% |
+
+Ship-criteria check (all on paired n=48): Medium strongest attack
+max(LLR10 29, cone60 21) = **29/48 = 60.4%**, down 39.6 points from
+48/48 — passes (≥15-point drop). Cone flow-10 guard: Easy 11→11 (0),
+Medium 17→15, Hard 7→10 (+6.25 points, <10) — passes. Robustness:
+alternate-seed Medium check (different base seed, n=48) baseline
+strongest 48/48 → candidate 35/48 (LLR10; cone60 45→25) — same
+direction, 27-point drop. Both test suites pass after the change
+(library 5/5, calmer 139/139; jitter tests updated in both repos).
+
+### Honest limits found in Round 2
+
+- The local motion-energy diagnostic attacker gets **stronger**, not
+  weaker (Medium 31→39/48; selected-inside fraction also rises):
+  within a patch signal dots now share one exact velocity, which is
+  exactly what local pooling exploits. Patches degrade the specified
+  *global* cone/wide/LLR template solvers; they help a local attacker.
+  No unbreakable claim is made.
+- Longer captures still recover much of the glyph: epoch-segmented
+  LLR flow-60 reaches 42/45/39 of 48 (Easy/Medium/Hard) after the change.
+
+### Readability notes (no human study was run)
+
+- The marginal per-dot jitter distribution is unchanged (patch offsets
+  are uniform ±110°), so the global mean resultant is unchanged:
+  sin(1.9199)/1.9199 ≈ 0.4895 → effective coherence Easy 0.489 /
+  Medium 0.416 (≈0.42, as Round 1) / Hard 0.318. Guard holds with no
+  compensation needed. (Within a patch the coherent subset's local
+  resultant is 1.0; that local pooling is also why the energy attacker
+  improves — stated openly above, not claimed as a readability result.)
+- Uniform spawn, dot counts, speeds, lifetimes, drift ±24/±15.84px and
+  rotation unchanged; density ratio is unchanged by construction
+  (velocities change direction only, same magnitude; spawn/respawn
+  uniform) and the density test still passes. Instantaneous coherent
+  signal dots inside the glyph unchanged (≈189/221/230 by difficulty).
+- Phone cost: one 70-entry Float32Array per challenge, two divisions
+  per spawn/rotation assignment; demo UI/layout untouched.
+
+### Commits
+
+- Library code: `97cf2c2` (patch-correlated jitter 48px ±110°),
+  pushed to main.
+- Demo code: `068dfd5` (same change in calmer-internet), pushed to
+  main (auto-deploys production). Production verified: page 200,
+  JS asset changed `…9O2o5JNw.js` (7362 bytes) → `…BL5Ls5Rj.js`
+  (7598 bytes) containing the new patch code (`C=48`,
+  `new Float32Array(70)`, cell-index lookup).
+- Tests after change: library 5/5 pass, calmer-internet 139/139 pass.
+  This ATTACK_LOG/README update is a follow-up docs commit on the library.
+
+### Next attack planned (Round 3 candidates)
+
+1. Local-coherence / motion-energy attackers tuned to patch structure
+   (per-cell dominant-direction pooling, block sizes 24–96px) — Round 2
+   shows this diagnostic already rises to 39/48 Medium against patches;
+   test whether any single readable change degrades it without giving
+   the glyph back to global LLR/cone solvers.
+2. Pixel-level video attack (screen-recorded frames, centroid
+   extraction) instead of perfect simulated centroids.

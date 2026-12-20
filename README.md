@@ -27,13 +27,18 @@ moving dots, visible only through motion. A single frame is uniform noise.
   ±16px vertical) and the coherent direction is re-randomised every
   30 frames, so stacking/averaging frames or averaging a velocity field
   smears the glyph away instead of revealing it.
-- **Per-dot direction jitter (Round 1, 2026-12-20):** each coherent dot
-  keeps its own uniform ±110° offset from the global direction for its
-  lifetime, so there is no single exact velocity spike for optical-flow
-  selection to isolate. Pooled mean direction is preserved (spread mean
-  resultant ≈0.49; effective coherence ≈0.49 easy / 0.42 medium / 0.32
-  hard). See ATTACK_LOG.md for measured before/after and the honest
-  limit: a distribution-aware weighted (LLR) attacker still recovers it.
+- **Patch-correlated direction jitter (Round 2, 2026-12-20; Round 1 was
+  per-dot):** the canvas is divided into 48px cells, each owning a uniform
+  ±110° offset drawn once per challenge. A coherent dot takes its spawn
+  cell's offset (refreshed from its current cell at each 30-frame
+  direction rotation), so neighbouring signal dots share one exact
+  velocity and optical-flow evidence is correlated instead of independent.
+  The marginal per-dot distribution is unchanged (mean resultant ≈0.49;
+  effective coherence ≈0.49 easy / 0.42 medium / 0.32 hard). See
+  ATTACK_LOG.md for measured before/after and honest limits: a
+  distribution-aware weighted (LLR) attacker and longer captures still
+  recover much of the glyph, and a local motion-energy attacker is
+  stronger against patches than against per-dot jitter.
 - Difficulty levels change dot count, speed and coherence
   (Easy 1600 dots / Medium 2200 / Hard 3000).
 - No server, no tracking, no cookies, no dependencies.
@@ -121,6 +126,35 @@ the jitter distribution still recovers 23/24 easy, 24/24 medium,
 jitter degrades the specified cone/wide solvers, it does not defeat a
 distribution-aware or longer-capture attacker. Full record:
 [ATTACK_LOG.md](ATTACK_LOG.md).
+
+### Round 2 (2026-12-20): locally-correlated jitter patches
+
+Same simulation protocol (validated by exactly reproducing the Round-1
+n=24 table), paired seeds, n=48 glyphs per difficulty. Baseline (Round-1
+per-dot ±110°) strongest Medium attack was LLR flow-10 at 48/48 (cone
+flow-60: 46/48). Shipped change: 48px patch-correlated jitter ±110°
+(table drawn once per challenge), chosen from a patch-size × magnitude
+sweep (24/48/96px × 90/110/130°; 130° fails the readability guard —
+effective coherence would fall to ≈0.29 Medium — and 96px regresses
+cone flow-10 on Easy/Hard).
+
+| Attack (n=48/difficulty) | Easy before → after | Medium before → after | Hard before → after |
+|---|---|---|---|
+| LLR flow-10 (strongest Medium attack) | 47/48 → 38/48 | 48/48 → 29/48 | 42/48 → 26/48 |
+| Cone flow-60, 25° | 43/48 → 16/48 | 46/48 → 21/48 | 37/48 → 24/48 |
+| Cone flow-10, 25° (guard) | 11/48 → 11/48 | 17/48 → 15/48 | 7/48 → 10/48 |
+| Static / 240-frame stack | 0 / 5 → 0 / 4 | 1 / 4 → 1 / 3 | 1 / 6 → 2 / 6 |
+
+Medium strongest-attack accuracy: **48/48 → 29/48 (100% → 60%)**, a
+39.6-point drop on the paired n=48 protocol (27 points on an
+alternate-seed Medium check). Honest limits: the local motion-energy
+attacker *rises* (Medium 31/48 → 39/48) because signal dots inside a
+patch now move together locally, and epoch-segmented LLR at 60 pairs
+still reaches 35/48 Medium — patches degrade the specified global
+solvers, they do not defeat local or longer-capture attackers. No
+human-subject readability study was run; the global effective-coherence
+guard (≈0.42 Medium) is unchanged because the marginal jitter
+distribution is unchanged. Full sweep and maths: [ATTACK_LOG.md](ATTACK_LOG.md).
 
 ## Honest limits
 
