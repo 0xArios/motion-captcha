@@ -184,6 +184,18 @@ understates that route. Shorter epochs also carry an untested human
 temporal-integration risk. Full tables, pixel method and criteria
 check: [ATTACK_LOG.md](ATTACK_LOG.md).
 
+### Round 4 (2026-12-21): split-jitter rebalance swept — not shipped
+
+Coherence rebalance by split jitter (patch offset A_patch + per-dot A_iid)
+was swept over (90,70), (80,80), (70,90), (50,100), (30,105) on Medium
+n=48. Total mean resultant stayed near 0.4895 (eff. coherence ≈0.416 for
+most pairs) but every pair raised the attack counts (cone-60 21/48 →
+38-44/48, LLR-10 29/48 → 17-45/48) and dropped selected-dots-inside-glyph
+(21.3% → ~16%), so all ship criteria failed: expanded strongest 47/48 →
+48/48, charter max(LLR10, cone60) 29/48 → 42/48, several attacks rose
+>5 points, pixel-level cone-60 35/48 → 44/48 (+9). Nothing shipped;
+code unchanged in both repos. Full tables: [ATTACK_LOG.md](ATTACK_LOG.md).
+
 ## Honest limits
 
 - **Client-side only = not a security boundary.** Generation and checking

@@ -385,3 +385,69 @@ local/segmented-energy attacker directly (per-cell pooling at several
 block sizes) — e.g. making within-patch signal velocity less coherent
 without handing the glyph back to LLR/cone — and keep the pixel-level
 measurement (which showed simulation *understates* cone attacks).
+
+## 2026-12-21 — Round 4: split-jitter rebalance (A_patch + per-dot A_iid) swept, not shipped
+
+### Setup
+- Preflight repeat: pull ff-only, HEADs lib 04025ec33c912a20bc29251b6bf70cf1660be666 cal 068dfd5024da4fcb35794e2f217938d26ffeb8ba, clean trees; tests lib 5/5 cal 139/139; params in sync.
+- Split jitter: per-dot total offset = patch offset (uniform ±A_patch per 48px cell, patch table) + per-dot iid offset (uniform ±A_iid). Total mean resultant R = mean(cos(offset)) measured; target ≈0.4895.
+- Protocol: paired seeds (base 20261220), n=48 glyphs/difficulty; sweep = Medium n=48, 61-frame protocol; paired comparison = baseline vs (50,100), 241 frames, all difficulties.
+
+### Coherence rebalance sweep (Medium n=48, raw x/48)
+
+| pair | R | cone10 | cone60 | cone30 | cone60_wide | llr10 | llr60 | llrpool10 | llrpool60 | energy60 | energyseg60 | static | stack | wide10 | wide30 | wide60 | energy24 | energy48 | energy96 | energyseg24 | energyseg48 | energyseg96
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline | 0.4897 | 15 | 21 | 14 | 17 | 29 | 35 | 29 | 27 | 39 | 47 | 1 | 0 | 15 | 21 | 24 | 33 | 12 | 0 | 40 | 15 | 2 |
+| (90, 70) | 0.4861 | 16 | 38 | 32 | 39 | 43 | 45 | 43 | 39 | 37 | 46 | 1 | 0 | 30 | 44 | 42 | 34 | 9 | 0 | 40 | 15 | 1 |
+| (80, 80) | 0.4930 | 24 | 42 | 39 | 44 | 45 | 47 | 45 | 40 | 36 | 45 | 1 | 0 | 33 | 45 | 45 | 31 | 9 | 0 | 40 | 17 | 1 |
+| (70, 90) | 0.4842 | 28 | 43 | 41 | 46 | 45 | 47 | 45 | 40 | 35 | 45 | 1 | 0 | 34 | 46 | 47 | 31 | 8 | 1 | 40 | 16 | 2 |
+| (50, 100) | 0.4889 | 21 | 42 | 38 | 45 | 37 | 48 | 37 | 41 | 34 | 44 | 1 | 0 | 36 | 48 | 47 | 29 | 8 | 1 | 39 | 16 | 3 |
+| (30, 105) | 0.4967 | 17 | 44 | 36 | 48 | 17 | 43 | 17 | 38 | 32 | 44 | 1 | 0 | 35 | 47 | 48 | 27 | 6 | 1 | 39 | 13 | 3 |
+
+Resultants: baseline 0.4897, (90,70) 0.4861, (80,80) 0.4930, (70,90) 0.4842, (50,100) 0.4889, (30,105) 0.4967. Medium effective coherence = 0.85 x R (baseline 0.416, (50,100) 0.416, (30,105) 0.422).
+
+### Paired baseline vs final (baseline vs (50,100), n=48/difficulty, 241 frames)
+
+| attack | base E | base M | base H | final E | final M | final H |
+|---|---|---|---|---|---|---|
+| cone10 | 11 | 15 | 10 | 14 | 21 | 11 |
+| cone60 | 16 | 21 | 24 | 42 | 42 | 36 |
+| cone30 | 22 | 14 | 18 | 31 | 38 | 26 |
+| cone60_wide | 21 | 17 | 27 | 44 | 45 | 42 |
+| llr10 | 38 | 29 | 26 | 35 | 37 | 25 |
+| llr60 | 42 | 35 | 39 | 48 | 48 | 47 |
+| llrpool10 | 38 | 29 | 26 | 35 | 37 | 25 |
+| llrpool60 | 29 | 27 | 26 | 35 | 41 | 34 |
+| energy60 | 36 | 39 | 35 | 31 | 34 | 32 |
+| energyseg60 | 43 | 47 | 41 | 44 | 44 | 41 |
+| static | 0 | 1 | 2 | 0 | 1 | 3 |
+| stack | 4 | 3 | 6 | 5 | 6 | 5 |
+| wide10 | 18 | 15 | 15 | 25 | 36 | 26 |
+| wide30 | 25 | 21 | 23 | 46 | 48 | 43 |
+| wide60 | 26 | 24 | 26 | 47 | 47 | 48 |
+| energy24 | 35 | 33 | 33 | 29 | 29 | 28 |
+| energy48 | 12 | 12 | 5 | 8 | 8 | 7 |
+| energy96 | 1 | 0 | 0 | 1 | 1 | 0 |
+| energyseg24 | 39 | 40 | 41 | 35 | 39 | 37 |
+| energyseg48 | 15 | 15 | 7 | 14 | 16 | 9 |
+| energyseg96 | 1 | 2 | 0 | 2 | 3 | 1 |
+
+### Ship criteria check — FAIL, nothing shipped
+
+- (a) expanded strongest = max(LLR10, cone60, segLLR60, energy60, energyseg60, best per-cell): 47/48 -> 48/48; required >=15pt drop or <=12/48: FAIL
+- (b) charter max(LLR10, cone60): 29/48 -> 42/48; required <=14/48 or <=12/48: FAIL
+- (c) listed Medium attacks rising >5 points: cone10, cone60, cone30, cone60_wide, llr10, llr60, llrpool10, llrpool60, wide10, wide30, wide60; FAIL
+- (d) pixel-level Medium seg energy60 46/48 -> 43/48 (-3 ok); cone60 35/48 -> 44/48 (+9 >5): FAIL
+- (e) flow-10 cone easy: 11/48 -> 14/48 (delta +3, limit -10/+10): PASS
+- (e) flow-10 cone medium: 15/48 -> 21/48 (delta +6, limit -10/+10): PASS
+- (e) flow-10 cone hard: 10/48 -> 11/48 (delta +1, limit -10/+10): PASS
+
+### Comparator diagnostics
+- Dot lifetime: 4 + rand*8 frames (4-12), unchanged; does not meet the stated 2-6 frames (noted as a conflict).
+- Speed variance: 0 (no per-dot speed variation); outside the stated 0.4-1.6.
+
+### Decision
+No code change in either repo (nothing to revert). sel_inside_frac (cone-10 selected dots inside glyph, Medium) 0.213 -> ~0.160 for every split-jitter candidate, i.e. readability dropped.
+
+### Next
+- Owner phone readability test; then a different focus (e.g. segmented/local motion-energy attack targets). Round 5 not started.
