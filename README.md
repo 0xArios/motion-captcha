@@ -1,47 +1,84 @@
 # Motion CAPTCHA
 
-A random-dot kinematogram CAPTCHA prototype: one letter or digit hidden in
-moving dots, visible only through motion. A single frame is uniform noise.
+A random-dot kinematogram **motion-perception experiment**: one letter or
+digit hidden in moving dots, visible only through motion (uniform spawn;
+a single frame contains no glyph shape by construction, though frame
+density is not exactly uniform — see below).
 
 **Live demo:** https://calmer-internet.vercel.app/tools/motion-captcha/
 (the demo also lives in [`index.html`](index.html) in this repo)
 
-> **Honest status:** research prototype, **not production security**. It is
+> **Honest status:** motion-perception experiment with optional server
+> verification in a possible later phase, **not a security barrier**. It is
 > client-side only, so the answer necessarily lives in client memory and any
 > script inspecting the page can bypass perception entirely. Measured agent
 > tests below show exactly where earlier versions broke and what was fixed.
 > Treat this as an experiment to measure, not a barrier to deploy as-is.
+
+> **Astra Phase 1 status (2026-12-21, local only):** the owner judged the
+> published jitter version unreadable for humans, so patch/direction jitter
+> is removed entirely in local branch `astra-phase1` and the readable
+> Candidate B defaults below are restored (coherence 1.00, jitter 0°).
+> **Not pushed, not deployed, not merged.** The live demo still serves the
+> previous jitter design until the owner phone-tests the Phase 1 preview
+> (`~/astra-phase1-preview.html`, see report) and approves publishing.
+> Phases 2–3 (any server work) wait for that verdict. No Round 5 and no
+> further jitter/patch/epoch tuning in this phase.
 
 ## How it works
 
 - Dots inside the hidden character's mask move **coherently** (common fate);
   background dots move in random directions. Human visual grouping by common
   motion makes the character appear; no single frame contains the shape.
-- **Uniform spatial density everywhere.** Glyph dots are a subset of a
-  uniform field — same count per area, same size, same palette inside and
-  outside the glyph. Only velocity differs. (Measured density ratio
-  inside/outside ≈ **1.053**, test-asserted within 0.9–1.1.)
-- **Short dot lifetimes** (4–12 frames, uniform respawn) so trajectories
-  cannot be tracked long enough for naive optical-flow isolation.
-- **Anti-stacking:** the glyph centre drifts slowly (±24px horizontal,
-  ±16px vertical) and the coherent direction is re-randomised every
-  30 frames, so stacking/averaging frames or averaging a velocity field
-  smears the glyph away instead of revealing it.
-- **Patch-correlated direction jitter (Round 2, 2026-12-20; Round 1 was
-  per-dot):** the canvas is divided into 48px cells, each owning a uniform
-  ±110° offset drawn once per challenge. A coherent dot takes its spawn
-  cell's offset (refreshed from its current cell at each 30-frame
-  direction rotation), so neighbouring signal dots share one exact
-  velocity and optical-flow evidence is correlated instead of independent.
-  The marginal per-dot distribution is unchanged (mean resultant ≈0.49;
-  effective coherence ≈0.49 easy / 0.42 medium / 0.32 hard). See
-  ATTACK_LOG.md for measured before/after and honest limits: a
-  distribution-aware weighted (LLR) attacker and longer captures still
-  recover much of the glyph, and a local motion-energy attacker is
-  stronger against patches than against per-dot jitter.
-- Difficulty levels change dot count, speed and coherence
-  (Easy 1600 dots / Medium 2200 / Hard 3000).
-- No server, no tracking, no cookies, no dependencies.
+- **Uniform spawn — not uniform frame density.** Dots spawn uniformly over
+  the canvas, at the same size/palette inside and outside the glyph, and
+  only velocity depends on mask membership. Uniform spawn does **not**
+  guarantee uniform frame density: short lifetimes and velocity-dependent
+  memberships leave a small measured frame-density excess (historical
+  simulation ratio inside/outside ≈ **1.053**, test-asserted only within
+  the loose 0.9–1.1 band). Earlier wording claiming uniform spatial
+  density everywhere was incorrect and is corrected here.
+- **Short dot lifetimes** (Candidate B: 8–16 updates at 60Hz, uniform
+  respawn) so trajectories cannot be tracked long enough for naive
+  optical-flow isolation.
+- **Anti-stacking:** the glyph centre drifts slowly (±8px horizontal,
+  ±5.28px vertical — Candidate B) and the coherent direction is
+  re-randomised every 900ms (54 updates at 60Hz), so stacking/averaging
+  frames or averaging a velocity field smears the glyph away instead of
+  revealing it.
+- **No patch jitter and no direction jitter (Phase 1).** Jitter is 0° and
+  coherence is 1.00 in the readable default. The ±110° per-dot (Round 1)
+  and 48px patch-correlated (Round 2) jitter designs are history below:
+  they degraded specified global solvers in simulation but were judged
+  unreadable by the owner on a phone, and a segmented motion-energy
+  attacker still scored 47/48 simulated / 46/48 pixel-level against them.
+  **Effective coherence (coherence × mean resultant) is a maths
+  descriptor, not a human readability measure** — the published version's
+  ≈0.42 Medium value did not predict phone readability. Candidate B
+  attack numbers are **untested in Phase 1** (readability, not security,
+  is the phase goal; removing jitter is expected to ease attackers).
+- **Fixed-timestep simulation:** a 60Hz accumulator (max 3 catch-up steps
+  per callback; accumulator reset on pause and on visibility change)
+  decouples motion from display refresh rate. Test: 10s of callbacks at
+  30/60/90/120Hz each produce ~600 simulation steps.
+- Difficulty: only **Readable** (`easy`, coherence 1.00) is shipped in
+  Phase 1. Medium (candidate coherence 0.90) and Hard (0.75) are
+  **pending owner verification — not shipped** (see table below).
+- No server, no tracking, no cookies, no dependencies in Phase 1.
+  Optional server-side generation/verification is a later, separately
+  gated phase, not a claim of the current client-side experiment.
+
+### Difficulty levels (Phase 1)
+
+| Level | Status | Dots | Speed | Coherence |
+|---|---|---|---|---|
+| Readable (`easy` / `readable`) | **Shipped default (Candidate B)** | 2200 | 84px/s | 1.00 |
+| Medium | Pending owner verification — **not shipped** | — | — | 0.90 (candidate, do not use yet) |
+| Hard | Pending owner verification — **not shipped** | — | — | 0.75 (candidate, do not use yet) |
+
+Candidate B defaults: canvas 480×320, dots 2200, dot size 2.8,
+speed 84px/s, coherence 1.0, jitter 0°, lifetime 8–16 updates,
+direction duration 900ms, drift ±8px x / ±5.28px y, glyph 240px, stroke 6.
 
 ## Prior art
 
@@ -79,10 +116,11 @@ verbatim.
 
 ### Fixes shipped after those tests
 
-1. **Density leak closed:** glyph-biased spawning removed; uniform field,
-   every dot drawn every frame, same size/palette. Measured density ratio
-   inside/outside = **1.053** (600-frame simulation; a test asserts
-   0.9–1.1 so it cannot regress silently).
+1. **Density leak reduced (wording corrected in Phase 1):** glyph-biased
+   spawning removed; uniform spawn, every dot drawn every frame, same
+   size/palette. Uniform spawn is not uniform frame density — measured
+   frame-density ratio inside/outside = **1.053** (600-frame historical
+   simulation; a test asserts only the loose 0.9–1.1 band).
 2. **Fallback no longer reveals:** the "show character as text" button is
    gone. The alternative is a separate arithmetic demo challenge, verified
    independently, that never discloses the motion answer.
@@ -98,7 +136,8 @@ also separated glyph from background (87% vs 12% voting for the dominant
 direction). Rotating the coherent direction alone was not enough.
 **Drift + rotate** (glyph centre drifts ±24px, direction re-randomised
 every 30 frames) erased the stacking trace even at 840 frames in
-simulation, and is what ships now.
+simulation, and is what shipped then. (Phase 1 Candidate B values are
+±8/±5.28px and 900ms; see the Astra Phase 1 section.)
 
 ### Round 1 (2026-12-20): optical-flow baseline and per-dot jitter
 
@@ -154,7 +193,10 @@ still reaches 35/48 Medium — patches degrade the specified global
 solvers, they do not defeat local or longer-capture attackers. No
 human-subject readability study was run; the global effective-coherence
 guard (≈0.42 Medium) is unchanged because the marginal jitter
-distribution is unchanged. Full sweep and maths: [ATTACK_LOG.md](ATTACK_LOG.md).
+distribution is unchanged. **Correction (Phase 1):** effective coherence
+is not a human readability measure — the owner later judged this
+published jitter version unreadable on a phone despite ≈0.42 Medium.
+Full sweep and maths: [ATTACK_LOG.md](ATTACK_LOG.md).
 
 ### Round 3 (2026-12-20): temporal epochs swept — not shipped
 
@@ -189,19 +231,49 @@ check: [ATTACK_LOG.md](ATTACK_LOG.md).
 Coherence rebalance by split jitter (patch offset A_patch + per-dot A_iid)
 was swept over (90,70), (80,80), (70,90), (50,100), (30,105) on Medium
 n=48. Total mean resultant stayed near 0.4895 (eff. coherence ≈0.416 for
-most pairs) but every pair raised the attack counts (cone-60 21/48 →
-38-44/48, LLR-10 29/48 → 17-45/48) and dropped selected-dots-inside-glyph
-(21.3% → ~16%), so all ship criteria failed: expanded strongest 47/48 →
-48/48, charter max(LLR10, cone60) 29/48 → 42/48, several attacks rose
->5 points, pixel-level cone-60 35/48 → 44/48 (+9). Nothing shipped;
+most pairs). **Correction (Phase 1):** earlier wording said every pair
+raised the attack counts — that was overbroad. Precisely: cone-60 rose
+for every pair (21/48 → 38–44/48), LLR-10 rose for four pairs but fell
+for (30,105) (29/48 → 17/48; range across pairs 17–45/48), and some
+energy diagnostics fell; selected-dots-inside-glyph dropped
+(21.3% → ~16%). All ship criteria still failed: expanded strongest
+47/48 → 48/48, charter max(LLR10, cone60) 29/48 → 42/48, several attacks
+rose >5 points, pixel-level cone-60 35/48 → 44/48 (+9). Nothing shipped;
 code unchanged in both repos. Full tables: [ATTACK_LOG.md](ATTACK_LOG.md).
+
+### Astra Phase 1 (2026-12-21): readability restoration — local only, not shipped
+
+Owner decision (do not reopen): the jitter design is a dead end as a
+CAPTCHA (strongest known local attack 47/48 simulated, 46/48 pixel-level;
+published version unreadable for humans). Phase 1 restores readability
+first, before any server work; Phases 2–3 wait for the owner phone
+verdict on Phase 1. No Round 5, no further jitter/patch/epoch tuning.
+
+Done locally on branch `astra-phase1` in both repos (not pushed/deployed):
+fixed-timestep 60Hz simulation (max 3 catch-up, reset on pause/visibility;
+10s at 30/60/90/120Hz → ~600 steps each, tested); patch/direction jitter
+removed entirely (0°); Candidate B defaults (above) as the only shipped
+level, **Readable** coherence 1.00; canvas-resize redraw/guard, API-option
+validation (canvas, dims, chars, palette, difficulty own-property), drift
+computed once per update, unused direction-velocity locals removed;
+library and Calmer demo kept in sync; docs honesty corrections in this
+README and ATTACK_LOG (nothing deleted from ATTACK_LOG); standalone
+phone preview at `~/astra-phase1-preview.html`. Candidate B attack
+numbers are **untested** in this phase by design — readability is the
+gate, and removing jitter is expected to ease attackers relative to the
+historical 47/48 and 46/48 segmented-energy results above. Test counts
+and local commit hashes are in `~/motion-captcha-astra1-report.md`.
 
 ## Honest limits
 
 - **Client-side only = not a security boundary.** Generation and checking
-  happen in the browser; the answer is in JS memory. Production use needs
-  server-side generation/verification, single-use challenge tokens, rate
-  limiting and replay protection.
+  happen in the browser; the answer is in JS memory. Any production use
+  would need later, optional server-side generation/verification,
+  single-use challenge tokens, rate limiting and replay protection —
+  none of which Phase 1 claims or implements.
+- **Effective coherence is not a human readability measure.** It is a
+  velocity-resultant maths descriptor; phone readability must be tested
+  with humans (the owner verdict gates Phase 1 publishing).
 - **Not proven against modern AI.** A specialised motion-energy model, a
   video model, or stronger motion analysis may pass. The tests above are
   two agents on one day, not a benchmark with confidence intervals.
@@ -224,7 +296,7 @@ Framework-free ES module, no dependencies:
   import { createMotionCaptcha } from './src/motion-captcha.js';
 
   const captcha = createMotionCaptcha(document.querySelector('#captcha'), {
-    difficulty: 'medium', // 'easy' | 'medium' | 'hard'
+    difficulty: 'easy', // Readable (Phase 1 default; 'medium'/'hard' pending verification, rejected)
   });
 
   document.querySelector('#verify').onclick = () => {
@@ -236,10 +308,16 @@ Framework-free ES module, no dependencies:
 
 API: `createMotionCaptcha(canvas, opts)` returns
 `{ verify(guess), newChallenge(difficulty?), setDifficulty(d),
-pause(), resume(), isPaused(), destroy() }`.
-Options: `difficulty`, `width`, `height`, `chars`, `palette`, `background`,
-`respectReducedMotion`, `onVerify`.
+pause(), resume(), isPaused(), getDifficulty(), getParams(),
+getSimulationSteps(), destroy() }`.
+Options are validated (canvas, width/height, chars, palette, and
+difficulty as an own property of `LEVELS`): `difficulty` (`'easy'` /
+`'readable'` only in Phase 1; `'medium'`/`'hard'` pending owner
+verification and rejected), `width`, `height`, `chars`, `palette`,
+`background`, `respectReducedMotion`, `onVerify`.
 `createArithmeticChallenge()` provides the separate non-motion demo fallback.
+Exports also include `CANDIDATE_B`, `LEVELS`, `SIM_HZ`, `SIM_DT_MS`,
+`MAX_CATCHUP_STEPS`, `createFixedTimestep()` and `countSimulationSteps()`.
 
 ## Tests
 
@@ -247,8 +325,13 @@ Options: `difficulty`, `width`, `height`, `chars`, `palette`, `background`,
 npm test   # node --test tests/
 ```
 
-Covers: no glyph-biased spawning / no answer reveal, uniform-field density
-ratio ≈ 1, drift+rotate anti-stacking present, public API exported.
+Covers: no glyph-biased spawning / no answer reveal; uniform spawn vs
+frame-density ratio (loose 0.9–1.1 band, historical 1.053); drift+rotate
+with Candidate B amplitudes; jitter removal (0°, no patch code);
+Candidate B defaults; Readable-only difficulty; fixed-timestep
+10s-at-30/60/90/120Hz → ~600 steps, catch-up cap and reset; drift once
+per update; canvas-resize guard/redraw; API-option validation; public
+API exported.
 
 ## License
 

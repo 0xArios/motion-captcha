@@ -219,7 +219,9 @@ direction, 27-point drop. Both test suites pass after the change
   *global* cone/wide/LLR template solvers; they help a local attacker.
   No unbreakable claim is made.
 - Longer captures still recover much of the glyph: epoch-segmented
-  LLR flow-60 reaches 42/45/39 of 48 (Easy/Medium/Hard) after the change.
+  LLR flow-60 reaches 42/35/39 of 48 (Easy/Medium/Hard) after the change.
+  (Medium value corrected 45 → 35 in Astra Phase 1, matching the table
+  above: LLR flow-60 Medium 48→35.)
 
 ### Readability notes (no human study was run)
 
@@ -451,3 +453,83 @@ No code change in either repo (nothing to revert). sel_inside_frac (cone-10 sele
 
 ### Next
 - Owner phone readability test; then a different focus (e.g. segmented/local motion-energy attack targets). Round 5 not started.
+
+## 2026-12-21 — Astra Phase 1: readability restoration (local only, pending owner phone verdict)
+
+Nothing above is deleted. This appended section records Phase 1 and the
+docs honesty corrections. Historical results are retained unchanged,
+including segmented motion-energy **47/48 simulated and 46/48
+pixel-level** against the jitter design (Round 3), and all Round 1–4
+tables.
+
+### Owner decision (do not reopen)
+
+Current jitter design is a dead end as a CAPTCHA (47/48 segmented-energy
+simulated, 46/48 pixel-level; published version unreadable for humans on
+the owner's phone). No Round 5, no more jitter/patch/epoch tuning.
+Phase 1 only: readability first, before any server work. Phases 2–3 wait
+for the owner phone verdict on Phase 1.
+
+### Docs honesty corrections (this phase)
+
+- Repositioned (README + code headers): motion-perception experiment +
+  optional server verification in a later gated phase, not a security
+  barrier.
+- Uniform-density claim fixed: uniform spawn is not uniform frame
+  density. Historical measured frame-density ratio inside/outside =
+  1.053 (600-frame simulation); tests assert only a loose 0.9–1.1 band.
+  Phase 1 test simulation with Candidate B lifetimes measured 1.067 in
+  both repos' suites (same loose band).
+- LLR60 text fixed: Round 2 prose "42/45/39" corrected to **42/35/39**
+  (Easy/Medium/Hard), matching the Round 2 table (Medium LLR flow-60
+  48→35). Correction noted inline at that line.
+- Round 4 "every attack increased" wording fixed (README): cone-60 rose
+  for every split pair (21/48 → 38–44/48), but LLR-10 fell for (30,105)
+  (29/48 → 17/48; range 17–45/48) and some energy diagnostics fell.
+  Ship-criteria failure is unchanged.
+- Effective coherence clarified: it is a velocity-resultant maths
+  descriptor, **not a human readability measure**. Earlier "readability
+  guard / phone plausibility" passages based on effective coherence
+  (≈0.42 Medium) are superseded by the owner's phone verdict that the
+  published jitter version is unreadable.
+
+### Phase 1 changes (local branch astra-phase1, both repos, no push/deploy)
+
+- Fixed-timestep simulation: 60Hz accumulator, max 3 catch-up steps,
+  accumulator reset on pause and on visibility change. Evidence: 10s of
+  callbacks at 30/60/90/120Hz each produce 600 simulation steps (library
+  `countSimulationSteps` and Calmer extraction of the shipped
+  `createFixedTimestep`, both tested; asserted ~600 within ±2).
+- Patch jitter and direction jitter removed entirely (0 degrees, no patch
+  table/offsets in code); unused dirVx/dirVy removed.
+- Candidate B defaults (readable default): canvas 480x320, dots 2200,
+  dot size 2.8, speed 84px/s, coherence 1.0, jitter 0, lifetime 8-16
+  updates, direction duration 900ms (54 updates), drift +/-8 x, +/-5.28 y,
+  glyph 240px, stroke 6.
+- Fixes: canvas resize does not assign dimensions when unchanged and
+  redraws after resize (stopped challenge survives); API options
+  validated (canvas, width/height, chars, palette, difficulty
+  own-property of LEVELS); drift offset computed once per update, not
+  per dot.
+- Difficulty: only Readable (`easy`/`readable`, coherence 1.00) shipped.
+  Medium 0.90 / hard 0.75 are documented as pending owner verification
+  and are rejected by validation — not shipped values.
+- Library (`motion-captcha`) and Calmer demo (`calmer-internet`) kept in
+  sync, including the demo page and Calmer UI (Readable-only select).
+- Standalone preview for the owner phone: `~/astra-phase1-preview.html`
+  (self-contained, no build step, fresh-challenge button, answer check,
+  current parameters shown).
+
+### Tests / status
+
+- Preflight: library df974eca81391ed30e46ae67af0ea782f280512b, 5/5;
+  calmer 068dfd5024da4fcb35794e2f217938d26ffeb8ba, 139/139.
+- After Phase 1 changes (measured before docs commit):
+  library 12/12, calmer-internet 141/141.
+- Candidate B attack numbers: **untested** in Phase 1 by design
+  (readability gate; removing jitter is expected to ease attackers
+  relative to the historical 47/48 simulated / 46/48 pixel-level
+  segmented-energy results against the jitter design).
+- Local-only: not pushed, not deployed, not merged to main. Publishing
+  waits on the owner phone verdict on the preview. Local commit hashes
+  are recorded in `~/motion-captcha-astra1-report.md`.

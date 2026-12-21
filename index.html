@@ -21,13 +21,12 @@ Live version: <a href="https://calmer-internet.vercel.app/tools/motion-captcha/"
 <div class="controls">
   <label>Difficulty
     <select id="difficulty">
-      <option value="easy">Easy</option>
-      <option value="medium" selected>Medium</option>
-      <option value="hard">Hard</option>
+      <option value="easy" selected>Readable</option>
     </select>
   </label>
   <button id="pause" aria-pressed="false">Pause</button>
 </div>
+<p>Readable (Phase 1, pending owner phone verdict): 480×320, 2200 dots, dot size 2.8, speed 84px/s, coherence 1.00, jitter 0°, lifetime 8–16 updates, direction 900ms, drift ±8/±5.28px, glyph 240px, stroke 6. Medium/Hard pending owner verification — not shipped.</p>
 
 <canvas id="captcha" width="480" height="320" role="img"
         aria-label="Moving dots hiding one character"></canvas>
@@ -62,7 +61,7 @@ the arithmetic challenge above is a demo placeholder and never reveals the motio
 import { createMotionCaptcha, createArithmeticChallenge } from './src/motion-captcha.js';
 
 const $ = (s) => document.querySelector(s);
-const captcha = createMotionCaptcha($('#captcha'), { difficulty: 'medium' });
+const captcha = createMotionCaptcha($('#captcha'), { difficulty: 'easy' });
 let alt = null;
 
 $('#difficulty').onchange = (e) => captcha.setDifficulty(e.target.value);
