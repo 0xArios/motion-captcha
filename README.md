@@ -8,22 +8,20 @@ density is not exactly uniform — see below).
 **Live demo:** https://calmer-internet.vercel.app/tools/motion-captcha/
 (the demo also lives in [`index.html`](index.html) in this repo)
 
-> **Honest status:** motion-perception experiment with optional server
-> verification in a possible later phase, **not a security barrier**. It is
-> client-side only, so the answer necessarily lives in client memory and any
-> script inspecting the page can bypass perception entirely. Measured agent
-> tests below show exactly where earlier versions broke and what was fixed.
-> Treat this as an experiment to measure, not a barrier to deploy as-is.
+> **Honest status:** motion-perception experiment, **not a security barrier**
+> and not proof of humanity. The demo is client-side, so its answer lives in
+> client memory. A server-verification core now exists in `server/motion-core.js`
+> (opaque single-use challenges/receipts, expiry, rate limiting, answer held
+> server-side; tests 4/4 in `tests/motion-core.test.mjs`) — anti-abuse friction
+> only: it fixes trust/replay, not visual recognition (recording bots still
+> read the glyph). Pool rendering/benchmark and owner phone gate remain open.
 
-> **Astra Phase 1 status (2026-12-21, local only):** the owner judged the
-> published jitter version unreadable for humans, so patch/direction jitter
-> is removed entirely in local branch `astra-phase1` and the readable
-> Candidate B defaults below are restored (coherence 1.00, jitter 0°).
-> **Not pushed, not deployed, not merged.** The live demo still serves the
-> previous jitter design until the owner phone-tests the Phase 1 preview
-> (`~/astra-phase1-preview.html`, see report) and approves publishing.
-> Phases 2–3 (any server work) wait for that verdict. No Round 5 and no
-> further jitter/patch/epoch tuning in this phase.
+> **Phase 1 status (2026-12-21, live):** the owner judged the jitter version
+> unreadable for humans, so patch/direction jitter is removed and readable
+> Candidate B defaults are restored (coherence 1.00, jitter 0°, fixed 60Hz
+> timestep). Merged to main in both repos and production-verified on the live
+> demo; owner replied "Good" (formal ≥15/16 phone gate not yet recorded).
+> No Round 5 and no further jitter/patch/epoch tuning.
 
 ## How it works
 
