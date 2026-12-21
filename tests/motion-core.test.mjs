@@ -1,0 +1,12 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import {CHARS,opaqueHandle,isHandle,presentationFor,issueChallenge,verifyChallenge,consumeReceipt,readCookie} from "../server/motion-core.js";
+process.env.MOTION_POOL_SECRET="test-secret-that-is-at-least-32-characters-long"; process.env.MOTION_ALLOWED_ACTIONS="demo";
+class S{constructor(){this.c=new Map();this.r=new Map();this.rates=new Map();}
+ async rateLimit(k,l){const n=(this.rates.get(k)||0)+1;this.rates.set(k,n);return n<=l;}
+ async putChallenge(k,v){this.c.set(k,structuredClone(v));}
+ async verifyAndIssueReceipt({challengeKey,receiptKey,session,action,answer}){const rec=this.c.get(challengeKey);this.c.delete(challengeKey);if(!rec||rec.session!==session||rec.action!==action||rec.answer!==answer)return"invalid";this.r.set(receiptKey,{session,action});return"ok";}
+ async consumeReceipt({receiptKey,session,action}){const rec=this.r.get(receiptKey);this.r.delete(receiptKey);return rec&&rec.session===session&&rec.action===action?"ok":"invalid";}}
+test("handles+cookie",()=>{const h=opaqueHandle();assert.equal(isHandle(h),true);assert.equal(readCookie(`a=1; sid=${h}`,"sid"),h);});
+test("presentation hides answer",()=>{const cfg={secret:process.env.MOTION_POOL_SECRET,baseUrl:"/motion-pool",variants:32,extension:"mp4"};for(const ch of CHARS)assert.equal(presentationFor(cfg,ch,0).path.includes(`/${ch}-`),false);});
+test("single-use flow",async()=>{const store=new S(),sid=opaqueHandle();const iss=await issueChallenge({store,sessionId:sid,action:"demo"});const[rec]=[...store.c.values()];const v=await verifyChallenge({store,sessionId:sid,challenge:iss.challenge,answer:rec.answer.toLowerCase(),action:"demo"});assert.equal(v.ok,true);assert.equal((await consumeReceipt({store,sessionId:sid,receipt:v.receipt,action:"demo"})).ok,true);assert.equal((await consumeReceipt({store,sessionId:sid,receipt:v.receipt,action:"demo"})).ok,false);});
+test("wrong answer consumes",async()=>{const store=new S(),sid=opaqueHandle();const iss=await issueChallenge({store,sessionId:sid,action:"demo"});const[rec]=[...store.c.values()];const wrong=[...CHARS].find(c=>c!==rec.answer);assert.equal((await verifyChallenge({store,sessionId:sid,challenge:iss.challenge,answer:wrong,action:"demo"})).ok,false);assert.equal((await verifyChallenge({store,sessionId:sid,challenge:iss.challenge,answer:rec.answer,action:"demo"})).ok,false);});
